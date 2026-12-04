@@ -63,6 +63,8 @@ CANDIDATE JSON RESUME:
 
         public static string BuildUpwork(UpworkProposalRequest request)
         {
+            ArgumentNullException.ThrowIfNull(request);
+
             if (string.IsNullOrWhiteSpace(request.JobDescription))
                 throw new ArgumentException("Job description cannot be empty.", nameof(request.JobDescription));
 
@@ -86,6 +88,19 @@ CANDIDATE JSON RESUME:
                 _ =>
                     UpworkPromptTemplates.Build(UpworkPromptTemplates.TechnicalWriterCoverLetter, request)
             };
+        }
+
+        public static string BuildCoverLetter(CoverLetterRequest request)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            if (string.IsNullOrWhiteSpace(request.JobDescription))
+                throw new ArgumentException("Job description cannot be empty.", nameof(request.JobDescription));
+
+            if (string.IsNullOrWhiteSpace(request.JobType))
+                throw new ArgumentException("Job type cannot be empty.", nameof(request.JobType));
+
+            return CoverLetterPromptTemplates.Build(request);
         }
 
     }

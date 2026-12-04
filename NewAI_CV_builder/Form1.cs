@@ -11,6 +11,8 @@ namespace NewAI_CV_builder
     {
         private const string DefaultOpenAiModel = "gpt-5.4-mini-2026-03-17";
         private const string DefaultClaudeModel = "claude-sonnet-5-5";
+        private const string DefaultCoverLetterFileName = "CoverLetter.pdf";
+        private const string DefaultCandidateFullName = "Olabamiji Oyetubo";
         private readonly string? developerLoomUrl = Environment.GetEnvironmentVariable("DEVELOPER_LOOM_URL");
         private readonly string? technicalWriterLoomUrl = Environment.GetEnvironmentVariable("TECHNICAL_WRITER_LOOM_URL");
         private readonly string? aiDeveloperLoomUrl = Environment.GetEnvironmentVariable("AI_DEVELOPER_LOOM_URL");
@@ -32,6 +34,10 @@ namespace NewAI_CV_builder
         // Upwork proposal, and vice versa. Both are only ever touched on the UI thread.
         private CancellationTokenSource? _resumeCancellationTokenSource;
         private CancellationTokenSource? _proposalCancellationTokenSource;
+        private string? _lastCoverLetterCompanyName;
+        private string? _lastCoverLetterHiringManagerName;
+        private string? _lastCoverLetterPositionTitle;
+        private string? _lastCoverLetterJobDescription;
 
         public Form1()
         {
@@ -60,7 +66,7 @@ namespace NewAI_CV_builder
             BaseAddress = new Uri("https://api.openai.com/")
         };
 
-        private void DebounceTimer_Tick(object sender, EventArgs e)
+        private void DebounceTimer_Tick(object? sender, EventArgs e)
         {
             _debounceTimer.Stop();
 
@@ -573,7 +579,7 @@ namespace NewAI_CV_builder
         private void StopProposalBtn_Click(object sender, EventArgs e)
         {
             StopProposalBtn.Enabled = false;
-            Log.Information("Stop requested for the Upwork proposal flow.");
+            Log.Information("Stop requested for the proposal or cover letter flow.");
             _proposalCancellationTokenSource?.Cancel();
         }
 
@@ -623,9 +629,7 @@ namespace NewAI_CV_builder
             _proposalCancellationTokenSource = new CancellationTokenSource();
             var cancellationToken = _proposalCancellationTokenSource.Token;
 
-            Upwk_btn.Enabled = false;
-            StopProposalBtn.Visible = true;
-            StopProposalBtn.Enabled = true;
+            BeginProposalWork();
             UptextOutput.Text = "Loading...";
             SetBusy(useOpenAi
                 ? "Generating proposal with OpenAI…"
@@ -633,7 +637,7 @@ namespace NewAI_CV_builder
 
             IEnumerable<string> runtimeRules = MoreRulesBox.CheckedItems.Cast<CheckBoxRuleItem>().Select(x => x.Value);
 
-            var selectedJob = Jobs_List.SelectedValue.ToString();
+            var selectedJob = Jobs_List.SelectedValue?.ToString() ?? string.Empty;
 
             var loomUrl = selectedJob switch
             {
@@ -643,20 +647,7 @@ namespace NewAI_CV_builder
                 _ => developerLoomUrl
             };
 
-            var projectHighlights = selectedJob switch
-            {
-                "AI Developer" => new List<ProjectHighlight>
-                {
-                    new() { Name = "Modak Web", PictureUrl = modakWebPic, Description = modakWebDesc },
-                    new() { Name = "Help Me Rad Bridge", PictureUrl = helpMeRadBridgePic, Description = helpMeRadBridgeDesc },
-                    new() { Name = "Job Search Builder", PictureUrl = jobSearchBuilderPic, Description = jobSearchBuilderDesc }
-                },
-                "Desktop Developer" => new List<ProjectHighlight>
-                {
-                    new() { Name = "Job Search Builder", PictureUrl = jobSearchBuilderPic, Description = jobSearchBuilderDesc }
-                },
-                _ => null
-            };
+            var projectHighlights = GetProjectHighlights(selectedJob);
 
             try
             {
@@ -697,13 +688,200 @@ namespace NewAI_CV_builder
             }
             finally
             {
-                _proposalCancellationTokenSource?.Dispose();
-                _proposalCancellationTokenSource = null;
-
-                StopProposalBtn.Enabled = false;
-                StopProposalBtn.Visible = false;
-                Upwk_btn.Enabled = true;
+                EndProposalWork();
             }
+        }
+
+        private async void CoverLetterBtn_Click(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(UptextInput.Text))
+            {
+                MessageBox.Show("Please enter a job description before generating a cover letter.",
+                    "Input Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (Jobs_List.SelectedIndex <= 0)
+            {
+                MessageBox.Show("Please select a job title.",
+                    "Input Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (!openAICheckBox.Checked && !claudeCheckBox.Checked)
+            {
+                MessageBox.Show("Please select an AI model (OpenAI or Claude).",
+                    "Input Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var jobDescription = UptextInput.Text;
+            var extractedMetadata = JobDescriptionMetadataExtractor.Extract(jobDescription);
+            var isSameJobDescription = string.Equals(
+                jobDescription,
+                _lastCoverLetterJobDescription,
+                StringComparison.Ordinal);
+
+            using var detailsDialog = new CoverLetterDetailsDialog(
+                isSameJobDescription
+                    ? _lastCoverLetterCompanyName ?? extractedMetadata.CompanyName
+                    : extractedMetadata.CompanyName,
+                isSameJobDescription ? _lastCoverLetterHiringManagerName : null,
+                isSameJobDescription
+                    ? _lastCoverLetterPositionTitle ?? extractedMetadata.PositionTitle
+                    : extractedMetadata.PositionTitle);
+
+            if (detailsDialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            _lastCoverLetterCompanyName = detailsDialog.EnteredCompanyName;
+            _lastCoverLetterHiringManagerName = detailsDialog.EnteredHiringManagerName;
+            _lastCoverLetterPositionTitle = detailsDialog.EnteredPositionTitle;
+            _lastCoverLetterJobDescription = jobDescription;
+
+            var useOpenAi = openAICheckBox.Checked;
+            var apiKeySetting = ApiKeySettingFor(useOpenAi);
+
+            if (!EnsureSettings(apiKeySetting, "RESUME_DOWNLOAD_PATH"))
+                return;
+
+            var apiKey = RequiredSettings.Get(apiKeySetting);
+            var selectedJob = Jobs_List.SelectedValue?.ToString() ?? string.Empty;
+            var configuredFileName = Environment.GetEnvironmentVariable("COVER_LETTER_FILE_NAME");
+            var configuredBaseName = string.IsNullOrWhiteSpace(configuredFileName)
+                ? string.Empty
+                : Path.GetFileName(configuredFileName.Trim());
+            var coverLetterFileName = string.IsNullOrWhiteSpace(configuredBaseName)
+                ? DefaultCoverLetterFileName
+                : Path.ChangeExtension(configuredBaseName, ".pdf");
+            var outputPath = Path.Combine(RequiredSettings.Get("RESUME_DOWNLOAD_PATH"), coverLetterFileName);
+
+            _proposalCancellationTokenSource?.Dispose();
+            _proposalCancellationTokenSource = new CancellationTokenSource();
+            var cancellationToken = _proposalCancellationTokenSource.Token;
+
+            BeginProposalWork();
+            UptextOutput.Text = "Loading...";
+            SetBusy(useOpenAi
+                ? "Generating cover letter with OpenAI…"
+                : "Generating cover letter with Claude…");
+
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var runtimeRules = MoreRulesBox.CheckedItems
+                    .Cast<CheckBoxRuleItem>()
+                    .Select(item => item.Value);
+                var prompt = AtsResumePromptBuilder.BuildCoverLetter(new CoverLetterRequest
+                {
+                    JobDescription = UptextInput.Text,
+                    JobType = selectedJob,
+                    CandidateName = DefaultCandidateFullName,
+                    CompanyName = _lastCoverLetterCompanyName,
+                    HiringManagerName = _lastCoverLetterHiringManagerName,
+                    PositionTitle = _lastCoverLetterPositionTitle,
+                    RuntimeRules = runtimeRules,
+                    ProjectHighlights = GetProjectHighlights(selectedJob)
+                });
+
+                var result = useOpenAi
+                    ? await CallOpenAiAsync(prompt, apiKey, cancellationToken)
+                    : await CallClaudeAsync(prompt, apiKey, cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (IsAiError(result))
+                {
+                    RenderAiResult(result, UptextOutput,
+                        "Cover letter generated.", "Cover letter generation failed");
+                    return;
+                }
+
+                var coverLetter = AiResponseParser.ParseCoverLetter(result);
+
+                await ResumakePlaywrightFlow.GenerateCoverLetterPdfAsync(new CoverLetterPdfRequest
+                {
+                    ResumeJson = "{}",
+                    CoverLetter = coverLetter,
+                    OutputPdfFilePath = outputPath,
+                    AccentColor = ResumeAccentColor.ToHex(_accentColor)
+                }, cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                RenderAiResult(coverLetter.ToPlainText(), UptextOutput,
+                    $"Cover letter copied and saved to {outputPath}",
+                    "Cover letter generation failed", copyToClipboard: true);
+
+                Log.Information(
+                    "Cover letter generated. JobType={JobType} Provider={Provider} OutputPath={OutputPath}",
+                    selectedJob,
+                    useOpenAi ? "OpenAI" : "Claude",
+                    outputPath);
+
+                MessageBox.Show(this, "Cover letter generated successfully.",
+                    "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (OperationCanceledException)
+            {
+                Log.Information("Cover letter generation stopped by the user. JobType={JobType}", selectedJob);
+                if (UptextOutput.Text == "Loading...")
+                    UptextOutput.Text = string.Empty;
+                SetIdle("Cover letter generation stopped.");
+            }
+            catch (FormatException ex)
+            {
+                Log.Warning(ex, "The AI returned invalid cover letter JSON. JobType={JobType}", selectedJob);
+                UptextOutput.Text = "Error: " + ex.Message;
+                SetIdle("Cover letter generation failed — the AI returned invalid JSON.", isError: true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Cover letter generation failed. JobType={JobType} OutputPath={OutputPath}",
+                    selectedJob, outputPath);
+                UptextOutput.Text = string.Empty;
+                SetIdle($"Cover letter generation failed: {ex.Message}", isError: true);
+                MessageBox.Show(this, "Failed to generate cover letter:\n" + ex.Message,
+                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                EndProposalWork();
+            }
+        }
+
+        private IEnumerable<ProjectHighlight>? GetProjectHighlights(string selectedJob) => selectedJob switch
+        {
+            "AI Developer" => new List<ProjectHighlight>
+            {
+                new() { Name = "Modak Web", PictureUrl = modakWebPic, Description = modakWebDesc },
+                new() { Name = "Help Me Rad Bridge", PictureUrl = helpMeRadBridgePic, Description = helpMeRadBridgeDesc },
+                new() { Name = "Job Search Builder", PictureUrl = jobSearchBuilderPic, Description = jobSearchBuilderDesc }
+            },
+            "Desktop Developer" => new List<ProjectHighlight>
+            {
+                new() { Name = "Job Search Builder", PictureUrl = jobSearchBuilderPic, Description = jobSearchBuilderDesc }
+            },
+            _ => null
+        };
+
+        private void BeginProposalWork()
+        {
+            Upwk_btn.Enabled = false;
+            CoverLetterBtn.Enabled = false;
+            StopProposalBtn.Visible = true;
+            StopProposalBtn.Enabled = true;
+        }
+
+        private void EndProposalWork()
+        {
+            _proposalCancellationTokenSource?.Dispose();
+            _proposalCancellationTokenSource = null;
+
+            StopProposalBtn.Enabled = false;
+            StopProposalBtn.Visible = false;
+            Upwk_btn.Enabled = true;
+            CoverLetterBtn.Enabled = true;
         }
 
         private void textBox1_DoubleClick(object sender, EventArgs e)

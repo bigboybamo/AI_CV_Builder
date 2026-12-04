@@ -69,6 +69,7 @@ namespace NewAI_CV_builder
             lblJobTitle = new Label();
             Jobs_List = new ComboBox();
             Upwk_btn = new Button();
+            CoverLetterBtn = new Button();
             StopProposalBtn = new Button();
             rulesPanel = new Panel();
             lblRules = new Label();
@@ -502,7 +503,7 @@ namespace NewAI_CV_builder
             upworkGroup.Size = new Size(676, 714);
             upworkGroup.TabIndex = 0;
             upworkGroup.TabStop = false;
-            upworkGroup.Text = "Upwork Proposal Generator";
+            upworkGroup.Text = "Proposal & Cover Letter Generator";
             //
             // upworkLayout
             //
@@ -535,7 +536,7 @@ namespace NewAI_CV_builder
             UpworkLabl.Name = "UpworkLabl";
             UpworkLabl.Size = new Size(210, 15);
             UpworkLabl.TabIndex = 0;
-            UpworkLabl.Text = "Step 1 — Paste the Upwork job post";
+            UpworkLabl.Text = "Step 1 — Paste the job post";
             //
             // UptextInput
             //
@@ -545,7 +546,7 @@ namespace NewAI_CV_builder
             UptextInput.Margin = new Padding(3, 3, 3, 10);
             UptextInput.Multiline = true;
             UptextInput.Name = "UptextInput";
-            UptextInput.PlaceholderText = "Paste the Upwork job post here…";
+            UptextInput.PlaceholderText = "Paste the job post here…";
             UptextInput.ScrollBars = ScrollBars.Both;
             UptextInput.Size = new Size(650, 250);
             UptextInput.TabIndex = 1;
@@ -570,6 +571,7 @@ namespace NewAI_CV_builder
             jobTitlePanel.Controls.Add(lblJobTitle);
             jobTitlePanel.Controls.Add(Jobs_List);
             jobTitlePanel.Controls.Add(Upwk_btn);
+            jobTitlePanel.Controls.Add(CoverLetterBtn);
             jobTitlePanel.Controls.Add(StopProposalBtn);
             jobTitlePanel.Dock = DockStyle.Fill;
             jobTitlePanel.Location = new Point(3, 3);
@@ -612,6 +614,21 @@ namespace NewAI_CV_builder
             Upwk_btn.UseVisualStyleBackColor = false;
             Upwk_btn.Click += Upwk_btn_Click;
             //
+            // CoverLetterBtn
+            //
+            CoverLetterBtn.BackColor = Color.FromArgb(79, 70, 229);
+            CoverLetterBtn.FlatAppearance.BorderSize = 0;
+            CoverLetterBtn.FlatStyle = FlatStyle.Flat;
+            CoverLetterBtn.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
+            CoverLetterBtn.ForeColor = Color.White;
+            CoverLetterBtn.Location = new Point(0, 104);
+            CoverLetterBtn.Name = "CoverLetterBtn";
+            CoverLetterBtn.Size = new Size(180, 30);
+            CoverLetterBtn.TabIndex = 3;
+            CoverLetterBtn.Text = "Generate Cover Letter";
+            CoverLetterBtn.UseVisualStyleBackColor = false;
+            CoverLetterBtn.Click += CoverLetterBtn_Click;
+            //
             // StopProposalBtn
             //
             StopProposalBtn.BackColor = Color.FromArgb(220, 38, 38);
@@ -623,7 +640,7 @@ namespace NewAI_CV_builder
             StopProposalBtn.Location = new Point(186, 62);
             StopProposalBtn.Name = "StopProposalBtn";
             StopProposalBtn.Size = new Size(90, 38);
-            StopProposalBtn.TabIndex = 3;
+            StopProposalBtn.TabIndex = 4;
             StopProposalBtn.Text = "Stop";
             StopProposalBtn.UseVisualStyleBackColor = false;
             StopProposalBtn.Visible = false;
@@ -647,7 +664,7 @@ namespace NewAI_CV_builder
             lblRules.Name = "lblRules";
             lblRules.Size = new Size(140, 15);
             lblRules.TabIndex = 0;
-            lblRules.Text = "Optional proposal rules";
+            lblRules.Text = "Optional generation rules";
             //
             // MoreRulesBox
             //
@@ -667,9 +684,9 @@ namespace NewAI_CV_builder
             lblUpOutput.ForeColor = Color.FromArgb(107, 114, 128);
             lblUpOutput.Margin = new Padding(3, 6, 3, 2);
             lblUpOutput.Name = "lblUpOutput";
-            lblUpOutput.Size = new Size(320, 15);
+            lblUpOutput.Size = new Size(425, 15);
             lblUpOutput.TabIndex = 3;
-            lblUpOutput.Text = "Generated proposal — copied to your clipboard automatically";
+            lblUpOutput.Text = "Generated text — copied automatically; cover letters are also saved as PDF";
             //
             // UptextOutput
             //
@@ -678,7 +695,7 @@ namespace NewAI_CV_builder
             UptextOutput.Location = new Point(3, 461);
             UptextOutput.Multiline = true;
             UptextOutput.Name = "UptextOutput";
-            UptextOutput.PlaceholderText = "Your proposal appears here and is copied to the clipboard…";
+            UptextOutput.PlaceholderText = "Your proposal or cover letter appears here…";
             UptextOutput.ReadOnly = true;
             UptextOutput.ScrollBars = ScrollBars.Both;
             UptextOutput.Size = new Size(650, 215);
@@ -795,6 +812,7 @@ namespace NewAI_CV_builder
         private Label lblJobTitle;
         private ComboBox Jobs_List;
         private Button Upwk_btn;
+        private Button CoverLetterBtn;
         private Button StopProposalBtn;
         private Panel rulesPanel;
         private Label lblRules;

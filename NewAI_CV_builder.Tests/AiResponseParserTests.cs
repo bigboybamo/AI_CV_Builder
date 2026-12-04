@@ -145,4 +145,47 @@ public class AiResponseParserTests
         Assert.That(result, Does.StartWith("Error:"));
         Assert.That(result, Does.Not.Contain(json));
     }
+
+    [Test]
+    public void ParseCoverLetter_WhenJsonIsValid_ReturnsStructuredDocument()
+    {
+        const string json = """
+            {
+              "greeting": "Dear Hiring Manager,",
+              "paragraphs": ["First paragraph.", "Second paragraph."],
+              "closing": "Yours sincerely,\nOla Example"
+            }
+            """;
+
+        var result = AiResponseParser.ParseCoverLetter(json);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Greeting, Is.EqualTo("Dear Hiring Manager,"));
+            Assert.That(result.Paragraphs, Is.EqualTo(new[] { "First paragraph.", "Second paragraph." }));
+            Assert.That(result.Closing, Does.Contain("Ola Example"));
+        });
+    }
+
+    [Test]
+    public void ParseCoverLetter_WhenJsonIsFenced_ParsesInnerDocument()
+    {
+        const string json = """
+            ```json
+            {"greeting":"Dear Team,","paragraphs":["Body."],"closing":"Regards,\nOla"}
+            ```
+            """;
+
+        var result = AiResponseParser.ParseCoverLetter(json);
+
+        Assert.That(result.Paragraphs, Is.EqualTo(new[] { "Body." }));
+    }
+
+    [TestCase("not-json")]
+    [TestCase("{\"greeting\":\"Dear Team,\",\"paragraphs\":[],\"closing\":\"Regards\"}")]
+    [TestCase("{\"greeting\":\"Dear Team,\",\"paragraphs\":[\"Body\"]}")]
+    public void ParseCoverLetter_WhenResponseIsInvalid_ThrowsFormatException(string response)
+    {
+        Assert.Throws<FormatException>(() => AiResponseParser.ParseCoverLetter(response));
+    }
 }

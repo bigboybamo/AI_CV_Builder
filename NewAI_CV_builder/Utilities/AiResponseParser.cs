@@ -111,6 +111,49 @@ namespace NewAI_CV_builder.Utilities
             }
         }
 
+        public static CoverLetterDocument ParseCoverLetter(string response)
+        {
+            if (string.IsNullOrWhiteSpace(response))
+                throw new FormatException("The cover letter response was empty.");
+
+            var json = MarkdownText.StripCodeFence(response);
+
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !TryGetNonEmptyString(root, "greeting", out var greeting) ||
+                    !TryGetNonEmptyString(root, "closing", out var closing) ||
+                    !root.TryGetProperty("paragraphs", out var paragraphElement) ||
+                    paragraphElement.ValueKind != JsonValueKind.Array)
+                {
+                    throw new FormatException("The cover letter JSON must contain a greeting, paragraphs array, and closing.");
+                }
+
+                var paragraphs = paragraphElement.EnumerateArray()
+                    .Where(item => item.ValueKind == JsonValueKind.String)
+                    .Select(item => item.GetString()?.Trim() ?? string.Empty)
+                    .Where(item => !string.IsNullOrWhiteSpace(item))
+                    .ToList();
+
+                if (paragraphs.Count == 0 || paragraphs.Count != paragraphElement.GetArrayLength())
+                    throw new FormatException("The cover letter paragraphs array must contain only non-empty strings.");
+
+                return new CoverLetterDocument
+                {
+                    Greeting = greeting.Trim(),
+                    Paragraphs = paragraphs,
+                    Closing = closing.Trim()
+                };
+            }
+            catch (JsonException ex)
+            {
+                throw new FormatException("The cover letter response was not valid JSON.", ex);
+            }
+        }
+
         private static bool TryGetNonEmptyString(JsonElement element, string propertyName, out string value)
         {
             value = string.Empty;
