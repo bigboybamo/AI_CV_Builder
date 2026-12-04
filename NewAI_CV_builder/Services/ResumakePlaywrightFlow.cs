@@ -120,6 +120,105 @@ namespace NewAI_CV_builder.Services
             }
         }
 
+        public static async Task GenerateCoverLetterPdfAsync(
+            CoverLetterPdfRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            ArgumentNullException.ThrowIfNull(request.CoverLetter);
+
+            if (string.IsNullOrWhiteSpace(request.ResumeJson))
+                throw new ArgumentException("Resume JSON is empty.", nameof(request.ResumeJson));
+
+            if (string.IsNullOrWhiteSpace(request.OutputPdfFilePath))
+                throw new ArgumentException("Output path is empty.", nameof(request.OutputPdfFilePath));
+
+            var outputDir = Path.GetDirectoryName(request.OutputPdfFilePath);
+            if (string.IsNullOrWhiteSpace(outputDir))
+                throw new ArgumentException("Output path must include a directory and filename.", nameof(request.OutputPdfFilePath));
+
+            var accent = ResumeAccentColor.Normalize(request.AccentColor);
+            Directory.CreateDirectory(outputDir);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(request.ResumeJson);
+            }
+            catch (JsonException ex)
+            {
+                Log.Error(ex, "Resume JSON for the cover letter could not be parsed.");
+                throw new ArgumentException("Resume JSON is not valid JSON.", nameof(request.ResumeJson), ex);
+            }
+
+            try
+            {
+                var html = RenderCoverLetterHtml(
+                    document.RootElement,
+                    request.CoverLetter,
+                    accent,
+                    request.LetterDate);
+
+                Log.Information(
+                    "Rendering cover letter PDF to {OutputPath} with AccentColor={AccentColor}...",
+                    request.OutputPdfFilePath,
+                    accent);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                using var playwright = await Playwright.CreateAsync().ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+                {
+                    Headless = request.Headless
+                }).ConfigureAwait(false);
+
+                var page = await browser.NewPageAsync().ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                await page.SetContentAsync(html, new PageSetContentOptions
+                {
+                    WaitUntil = WaitUntilState.NetworkIdle
+                }).ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                await page.PdfAsync(new PagePdfOptions
+                {
+                    Path = request.OutputPdfFilePath,
+                    PrintBackground = true,
+                    PreferCSSPageSize = true
+                }).ConfigureAwait(false);
+
+                await browser.CloseAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var file = new FileInfo(request.OutputPdfFilePath);
+                if (!file.Exists || file.Length == 0)
+                    throw new IOException("Generated cover letter PDF is empty (0 bytes).");
+
+                Log.Information(
+                    "Cover letter PDF written ({Bytes} bytes) to {OutputPath}.",
+                    file.Length,
+                    request.OutputPdfFilePath);
+            }
+            catch (OperationCanceledException)
+            {
+                Log.Information("Cover letter PDF generation cancelled for {OutputPath}.", request.OutputPdfFilePath);
+                DeleteIncompletePdf(request.OutputPdfFilePath);
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Cover letter PDF generation failed for {OutputPath}.", request.OutputPdfFilePath);
+                throw;
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
         /// <summary>
         /// Removes an output PDF that was cut short by cancellation. A file that already
         /// carries a complete PDF trailer is left alone — that is a finished document from
@@ -209,6 +308,97 @@ namespace NewAI_CV_builder.Services
                 .Where(x => x.ValueKind == JsonValueKind.String)
                 .Select(x => x.GetString() ?? string.Empty)
                 .ToList();
+
+        public static string RenderCoverLetterHtml(
+            JsonElement resumeData,
+            CoverLetterDocument coverLetter,
+            string? accentColor = null,
+            DateOnly? letterDate = null)
+        {
+            ArgumentNullException.ThrowIfNull(coverLetter);
+
+            var accent = ResumeAccentColor.Normalize(accentColor);
+            var basics = resumeData.ValueKind == JsonValueKind.Object &&
+                         resumeData.TryGetProperty("basics", out var b)
+                ? b
+                : default;
+
+            var name = Str(basics, "name");
+            if (string.IsNullOrWhiteSpace(name))
+                name = LastNonEmptyLine(coverLetter.Closing);
+            var email = Str(basics, "email");
+            var phone = Str(basics, "phone");
+            var website = FindLinkedInUrl(basics);
+            if (string.IsNullOrWhiteSpace(website))
+                website = Str(basics, "website");
+            if (string.IsNullOrWhiteSpace(website))
+                website = Str(basics, "url");
+            var date = (letterDate ?? DateOnly.FromDateTime(DateTime.Today))
+                .ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+            var contacts = new[] { email, phone }
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(E)
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(website))
+            {
+                var label = website.Replace("https://", "").Replace("http://", "");
+                contacts.Add($"<a href=\"{E(website)}\">{E(label)}</a>");
+            }
+
+            var contactHtml = string.Join("<span class=\"sep\">|</span>", contacts);
+            var paragraphsHtml = string.Concat(coverLetter.Paragraphs.Select(paragraph => $"<p>{E(paragraph)}</p>"));
+            var closingHtml = E(coverLetter.Closing)
+                .Replace("\r\n", "<br>", StringComparison.Ordinal)
+                .Replace("\n", "<br>", StringComparison.Ordinal);
+
+            return $$"""
+                <!doctype html>
+                <html lang="en"><head><meta charset="utf-8">
+                <title>{{E(name)}} — Cover Letter</title>
+                <style>
+                  @page { size: A4; margin: 18mm 20mm; }
+                  * { box-sizing: border-box; }
+                  body {
+                    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+                    color: #1f2933; font-size: 10.5pt; line-height: 1.48; margin: 0;
+                    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+                  }
+                  a { color: {{accent}}; text-decoration: none; }
+                  header { border-bottom: 2.5px solid {{accent}}; padding-bottom: 8px; margin-bottom: 24px; }
+                  h1 { font-size: 21pt; margin: 0; letter-spacing: .4px; color: #0b2545; }
+                  .contact { margin-top: 5px; font-size: 9.2pt; color: #52606d; }
+                  .sep { color: #cbd2d9; margin: 0 7px; }
+                  .date { margin: 0 0 24px; color: #52606d; }
+                  .greeting { margin-bottom: 15px; }
+                  p { margin: 0 0 14px; }
+                  .closing { margin-top: 22px; }
+                </style></head><body>
+                <header><h1>{{E(name)}}</h1><div class="contact">{{contactHtml}}</div></header>
+                <div class="date">{{E(date)}}</div>
+                <div class="greeting">{{E(coverLetter.Greeting)}}</div>
+                <main>{{paragraphsHtml}}</main>
+                <div class="closing">{{closingHtml}}</div>
+                </body></html>
+                """;
+        }
+
+        private static string FindLinkedInUrl(JsonElement basics)
+        {
+            foreach (var profile in Arr(basics, "profiles"))
+            {
+                if (string.Equals(Str(profile, "network"), "LinkedIn", StringComparison.OrdinalIgnoreCase))
+                    return Str(profile, "url");
+            }
+
+            return string.Empty;
+        }
+
+        private static string LastNonEmptyLine(string value) => value
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .LastOrDefault() ?? string.Empty;
 
         /// <summary>
         /// Builds the polished resume HTML from the parsed JSON.

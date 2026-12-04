@@ -182,6 +182,84 @@ public class ResumakePlaywrightFlowTests
         });
     }
 
+    [Test]
+    public void RenderCoverLetterHtml_UsesResumeHeaderAccentAndEncodedLetterText()
+    {
+        using var document = JsonDocument.Parse(StyledResumeJson);
+        var coverLetter = new CoverLetterDocument
+        {
+            Greeting = "Dear Hiring <Manager>,",
+            Paragraphs = new[] { "I build secure APIs & production systems." },
+            Closing = "Yours sincerely,\nTest Person"
+        };
+
+        var html = ResumakePlaywrightFlow.RenderCoverLetterHtml(
+            document.RootElement,
+            coverLetter,
+            "#B91C1C",
+            new DateOnly(2026, 12, 4));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(html, Does.Contain("Test Person"));
+            Assert.That(html, Does.Contain("test@example.com"));
+            Assert.That(html, Does.Contain("linkedin.com/in/test"));
+            Assert.That(html, Does.Contain("border-bottom: 2.5px solid #b91c1c"));
+            Assert.That(html, Does.Contain("Dear Hiring &lt;Manager&gt;,"));
+            Assert.That(html, Does.Contain("secure APIs &amp; production systems"));
+            Assert.That(html, Does.Contain("Yours sincerely,<br>Test Person"));
+            Assert.That(html, Does.Contain("4 December 2026"));
+            Assert.That(html, Does.Not.Contain("Dear Hiring <Manager>,"));
+        });
+    }
+
+    [Test]
+    public void RenderCoverLetterHtml_WhenLinkedInProfileExists_UsesItInHeader()
+    {
+        using var document = JsonDocument.Parse("""
+            {
+              "basics": {
+                "name": "Test Person",
+                "email": "test@example.com",
+                "profiles": [
+                  { "network": "GitHub", "url": "https://github.com/test" },
+                  { "network": "LinkedIn", "url": "https://linkedin.com/in/test-person" }
+                ]
+              }
+            }
+            """);
+        var coverLetter = new CoverLetterDocument
+        {
+            Greeting = "Dear Hiring Manager,",
+            Paragraphs = new[] { "Body." },
+            Closing = "Regards,\nTest Person"
+        };
+
+        var html = ResumakePlaywrightFlow.RenderCoverLetterHtml(document.RootElement, coverLetter);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(html, Does.Contain("linkedin.com/in/test-person"));
+            Assert.That(html, Does.Not.Contain("github.com/test"));
+        });
+    }
+
+    [Test]
+    public void RenderCoverLetterHtml_WhenResumeHasNoName_UsesSignOffNameInHeader()
+    {
+        using var document = JsonDocument.Parse("{}");
+        var coverLetter = new CoverLetterDocument
+        {
+            Greeting = "Dear Hiring Manager,",
+            Paragraphs = new[] { "Body." },
+            Closing = "Yours sincerely,\nOlabamiji Oyetubo"
+        };
+
+        var html = ResumakePlaywrightFlow.RenderCoverLetterHtml(document.RootElement, coverLetter);
+
+        Assert.That(html, Does.Contain("<h1>Olabamiji Oyetubo</h1>"));
+    }
+
     private const string InvalidResumeJson = "{ invalid json";
 
     private const string StyledResumeJson = """

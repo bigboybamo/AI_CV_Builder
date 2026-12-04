@@ -144,6 +144,7 @@ Secrets are loaded from a `.env` file in `NewAI_CV_builder/` at startup via `Dot
 | `CLAUDE_MODEL` | Optional Claude model override (defaults to `claude-sonnet-5-5`) |
 | `RESUME_DOWNLOAD_PATH` | Local folder path where the generated PDF is saved |
 | `RESUME_FILE_NAME` | Output PDF file name (e.g. `MyResume.pdf`) |
+| `COVER_LETTER_FILE_NAME` | Optional cover-letter PDF file name (defaults to `CoverLetter.pdf`) |
 | `BASE_RESUME_FILE_NAME` | Full path to the default JSON resume used when "Use Base Resume" is checked |
 | `OPEN_AI_BASE_URL` | OpenAI base URL (`https://api.openai.com/`) |
 | `DEVELOPER_LOOM_URL` | Loom video URL appended to Web/Desktop Developer proposals |
