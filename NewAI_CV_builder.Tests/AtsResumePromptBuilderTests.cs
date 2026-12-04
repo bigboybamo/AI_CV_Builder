@@ -156,4 +156,86 @@ public class AtsResumePromptBuilderTests
             Assert.That(prompt, Does.Contain("Sign the letter as Olabamiji Oyetubo"));
         });
     }
+
+    [Test]
+    public void BuildCoverLetter_WhenCompanyAndHiringManagerAreGiven_IncludesBoth()
+    {
+        var request = new CoverLetterRequest
+        {
+            JobDescription = "Need a desktop developer.",
+            JobType = "Desktop Developer",
+            CandidateName = "Olabamiji Oyetubo",
+            CompanyName = "Contoso",
+            HiringManagerName = "Jane Smith"
+        };
+
+        var prompt = AtsResumePromptBuilder.BuildCoverLetter(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("Address the letter to Jane Smith"));
+            Assert.That(prompt, Does.Contain("Name Contoso naturally in the opening paragraph"));
+        });
+    }
+
+    [Test]
+    public void BuildCoverLetter_WhenOnlyCompanyIsGiven_UsesHiringManagerFallback()
+    {
+        var request = new CoverLetterRequest
+        {
+            JobDescription = "Need a technical writer.",
+            JobType = "Technical Writer",
+            CompanyName = "Contoso"
+        };
+
+        var prompt = AtsResumePromptBuilder.BuildCoverLetter(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("Use 'Dear Hiring Manager,'"));
+            Assert.That(prompt, Does.Contain("name Contoso naturally in the opening paragraph"));
+        });
+    }
+
+    [Test]
+    public void BuildCoverLetter_TreatsSelectedJobTypeAsInternalCategoryNotPositionTitle()
+    {
+        var request = new CoverLetterRequest
+        {
+            JobDescription = "Evil Corp is hiring a Senior Platform Engineer.",
+            JobType = "Web Developer",
+            CompanyName = "Evil Corp"
+        };
+
+        var prompt = AtsResumePromptBuilder.BuildCoverLetter(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("\"Web Developer\", is an internal content category only"));
+            Assert.That(prompt, Does.Contain("Extract the exact position title from the job description"));
+            Assert.That(prompt, Does.Contain("never substitute the internal job type").IgnoreCase);
+            Assert.That(prompt, Does.Contain("Senior Platform Engineer"));
+        });
+    }
+
+    [Test]
+    public void BuildCoverLetter_WhenPositionTitleIsGiven_UsesItInsteadOfJobType()
+    {
+        var request = new CoverLetterRequest
+        {
+            JobDescription = "Evil Corp needs an experienced engineer.",
+            JobType = "Web Developer",
+            CompanyName = "Evil Corp",
+            PositionTitle = "Senior Platform Engineer"
+        };
+
+        var prompt = AtsResumePromptBuilder.BuildCoverLetter(request);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prompt, Does.Contain("exact advertised position title is \"Senior Platform Engineer\""));
+            Assert.That(prompt, Does.Contain("must never be used as the position title"));
+            Assert.That(prompt, Does.Not.Contain("exact advertised position title is \"Web Developer\""));
+        });
+    }
 }

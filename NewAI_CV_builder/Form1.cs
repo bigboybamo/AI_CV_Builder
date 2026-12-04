@@ -34,6 +34,10 @@ namespace NewAI_CV_builder
         // Upwork proposal, and vice versa. Both are only ever touched on the UI thread.
         private CancellationTokenSource? _resumeCancellationTokenSource;
         private CancellationTokenSource? _proposalCancellationTokenSource;
+        private string? _lastCoverLetterCompanyName;
+        private string? _lastCoverLetterHiringManagerName;
+        private string? _lastCoverLetterPositionTitle;
+        private string? _lastCoverLetterJobDescription;
 
         public Form1()
         {
@@ -711,6 +715,30 @@ namespace NewAI_CV_builder
                 return;
             }
 
+            var jobDescription = UptextInput.Text;
+            var extractedMetadata = JobDescriptionMetadataExtractor.Extract(jobDescription);
+            var isSameJobDescription = string.Equals(
+                jobDescription,
+                _lastCoverLetterJobDescription,
+                StringComparison.Ordinal);
+
+            using var detailsDialog = new CoverLetterDetailsDialog(
+                isSameJobDescription
+                    ? _lastCoverLetterCompanyName ?? extractedMetadata.CompanyName
+                    : extractedMetadata.CompanyName,
+                isSameJobDescription ? _lastCoverLetterHiringManagerName : null,
+                isSameJobDescription
+                    ? _lastCoverLetterPositionTitle ?? extractedMetadata.PositionTitle
+                    : extractedMetadata.PositionTitle);
+
+            if (detailsDialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            _lastCoverLetterCompanyName = detailsDialog.EnteredCompanyName;
+            _lastCoverLetterHiringManagerName = detailsDialog.EnteredHiringManagerName;
+            _lastCoverLetterPositionTitle = detailsDialog.EnteredPositionTitle;
+            _lastCoverLetterJobDescription = jobDescription;
+
             var useOpenAi = openAICheckBox.Checked;
             var apiKeySetting = ApiKeySettingFor(useOpenAi);
 
@@ -750,6 +778,9 @@ namespace NewAI_CV_builder
                     JobDescription = UptextInput.Text,
                     JobType = selectedJob,
                     CandidateName = DefaultCandidateFullName,
+                    CompanyName = _lastCoverLetterCompanyName,
+                    HiringManagerName = _lastCoverLetterHiringManagerName,
+                    PositionTitle = _lastCoverLetterPositionTitle,
                     RuntimeRules = runtimeRules,
                     ProjectHighlights = GetProjectHighlights(selectedJob)
                 });

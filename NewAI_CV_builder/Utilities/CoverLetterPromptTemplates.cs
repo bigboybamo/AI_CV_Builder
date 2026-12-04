@@ -55,6 +55,7 @@ namespace NewAI_CV_builder.Utilities
             };
 
             var recipientGuidance = BuildRecipientGuidance(request);
+            var positionGuidance = BuildPositionGuidance(request);
             var runtimeRules = BuildRuntimeRules(request.RuntimeRules);
             var signOffGuidance = string.IsNullOrWhiteSpace(request.CandidateName)
                 ? "Use the candidate's full name from the supplied material in the sign-off."
@@ -69,7 +70,10 @@ namespace NewAI_CV_builder.Utilities
                   """;
 
             return $$"""
-                Write a formal, concise cover letter for the {{request.JobType}} role described below.
+                Write a formal, concise cover letter for the position described below.
+
+                The selected job type, "{{request.JobType}}", is an internal content category only. It must never be used as the position title in the letter.
+                {{positionGuidance}}
 
                 Letter structure:
                 - Use a professional greeting, three or four short body paragraphs, and a formal closing that asks for an interview.
@@ -104,13 +108,27 @@ namespace NewAI_CV_builder.Utilities
 
         private static string BuildRecipientGuidance(CoverLetterRequest request)
         {
-            if (!string.IsNullOrWhiteSpace(request.HiringManagerName))
-                return $"Address the letter to {request.HiringManagerName.Trim()}.";
+            var companyName = request.CompanyName?.Trim();
+            var hiringManagerName = request.HiringManagerName?.Trim();
 
-            if (!string.IsNullOrWhiteSpace(request.CompanyName))
-                return $"Address the letter to the hiring manager at {request.CompanyName.Trim()}; use 'Dear Hiring Manager,' when no person's name is known.";
+            if (!string.IsNullOrWhiteSpace(hiringManagerName) && !string.IsNullOrWhiteSpace(companyName))
+                return $"Address the letter to {hiringManagerName}. Name {companyName} naturally in the opening paragraph.";
 
-            return "Use a recipient name only when it is explicitly present in the job description; otherwise use 'Dear Hiring Manager,'. Never invent a person's name.";
+            if (!string.IsNullOrWhiteSpace(hiringManagerName))
+                return $"Address the letter to {hiringManagerName}.";
+
+            if (!string.IsNullOrWhiteSpace(companyName))
+                return $"Use 'Dear Hiring Manager,' and name {companyName} naturally in the opening paragraph.";
+
+            return "Use company and recipient names only when they are explicitly present in the job description. Otherwise use 'Dear Hiring Manager,'. Never invent either name.";
+        }
+
+        private static string BuildPositionGuidance(CoverLetterRequest request)
+        {
+            if (!string.IsNullOrWhiteSpace(request.PositionTitle))
+                return $"The exact advertised position title is \"{request.PositionTitle.Trim()}\". Use that title naturally when referring to the position.";
+
+            return "Extract the exact position title from the job description when it is clearly stated. If no exact title is stated, avoid forcing a generic title into the opening sentence; refer naturally to the opportunity instead. Never substitute the internal job type.";
         }
 
         private static string BuildRuntimeRules(IEnumerable<string>? rules)

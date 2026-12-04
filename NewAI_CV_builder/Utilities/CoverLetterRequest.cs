@@ -8,6 +8,7 @@ namespace NewAI_CV_builder.Utilities
         public string? CandidateName { get; init; }
         public string? CompanyName { get; init; }
         public string? HiringManagerName { get; init; }
+        public string? PositionTitle { get; init; }
         public IEnumerable<string>? RuntimeRules { get; init; }
         public IEnumerable<ProjectHighlight>? ProjectHighlights { get; init; }
     }
