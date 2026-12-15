@@ -40,7 +40,9 @@ namespace NewAI_CV_builder
             splitContainer1 = new SplitContainer();
             resumeGroup = new GroupBox();
             resumeLayout = new TableLayoutPanel();
+            resumeInputHeader = new FlowLayoutPanel();
             ResumeLabl = new Label();
+            ClearResumeBtn = new Button();
             TextInput = new TextBox();
             sourcePanel = new Panel();
             label1 = new Label();
@@ -55,14 +57,16 @@ namespace NewAI_CV_builder
             chooseAccentColorItem = new ToolStripMenuItem();
             resetAccentColorItem = new ToolStripMenuItem();
             accentColorDialog = new ColorDialog();
-            accentToolTip = new ToolTip(components);
+            formToolTip = new ToolTip(components);
             lblAiOutput = new Label();
             lblJsonCv = new Label();
             TextOutput = new TextBox();
             JsonCV = new TextBox();
             upworkGroup = new GroupBox();
             upworkLayout = new TableLayoutPanel();
+            proposalInputHeader = new FlowLayoutPanel();
             UpworkLabl = new Label();
+            ClearProposalBtn = new Button();
             UptextInput = new TextBox();
             upworkOptionsLayout = new TableLayoutPanel();
             jobTitlePanel = new Panel();
@@ -89,11 +93,13 @@ namespace NewAI_CV_builder
             splitContainer1.SuspendLayout();
             resumeGroup.SuspendLayout();
             resumeLayout.SuspendLayout();
+            resumeInputHeader.SuspendLayout();
             sourcePanel.SuspendLayout();
             actionsFlow.SuspendLayout();
             accentColorMenu.SuspendLayout();
             upworkGroup.SuspendLayout();
             upworkLayout.SuspendLayout();
+            proposalInputHeader.SuspendLayout();
             upworkOptionsLayout.SuspendLayout();
             jobTitlePanel.SuspendLayout();
             rulesPanel.SuspendLayout();
@@ -238,7 +244,7 @@ namespace NewAI_CV_builder
             resumeLayout.ColumnCount = 2;
             resumeLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             resumeLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            resumeLayout.Controls.Add(ResumeLabl, 0, 0);
+            resumeLayout.Controls.Add(resumeInputHeader, 0, 0);
             resumeLayout.Controls.Add(TextInput, 0, 1);
             resumeLayout.Controls.Add(sourcePanel, 0, 2);
             resumeLayout.Controls.Add(actionsFlow, 1, 2);
@@ -256,10 +262,22 @@ namespace NewAI_CV_builder
             resumeLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 78F));
             resumeLayout.RowStyles.Add(new RowStyle());
             resumeLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 60F));
-            resumeLayout.SetColumnSpan(ResumeLabl, 2);
+            resumeLayout.SetColumnSpan(resumeInputHeader, 2);
             resumeLayout.SetColumnSpan(TextInput, 2);
             resumeLayout.Size = new Size(664, 679);
             resumeLayout.TabIndex = 0;
+            //
+            // resumeInputHeader
+            //
+            resumeInputHeader.AutoSize = true;
+            resumeInputHeader.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            resumeInputHeader.Controls.Add(ResumeLabl);
+            resumeInputHeader.Controls.Add(ClearResumeBtn);
+            resumeInputHeader.Dock = DockStyle.Fill;
+            resumeInputHeader.Margin = new Padding(0);
+            resumeInputHeader.Name = "resumeInputHeader";
+            resumeInputHeader.TabIndex = 0;
+            resumeInputHeader.WrapContents = false;
             //
             // ResumeLabl
             //
@@ -271,6 +289,18 @@ namespace NewAI_CV_builder
             ResumeLabl.Size = new Size(200, 15);
             ResumeLabl.TabIndex = 0;
             ResumeLabl.Text = "Step 1 — Paste the job description";
+            //
+            // ClearResumeBtn
+            //
+            ClearResumeBtn.AccessibleName = "Clear resume fields";
+            ClearResumeBtn.AutoSize = true;
+            ClearResumeBtn.Name = "ClearResumeBtn";
+            ClearResumeBtn.Size = new Size(75, 25);
+            ClearResumeBtn.TabIndex = 1;
+            ClearResumeBtn.Text = "Clear";
+            ClearResumeBtn.UseVisualStyleBackColor = true;
+            formToolTip.SetToolTip(ClearResumeBtn, "Clear the job description, AI output and resume JSON.");
+            ClearResumeBtn.Click += ClearResumeBtn_Click;
             //
             // TextInput
             //
@@ -410,7 +440,7 @@ namespace NewAI_CV_builder
             AccentColorBtn.TabIndex = 3;
             AccentColorBtn.Text = "Colour";
             AccentColorBtn.TextImageRelation = TextImageRelation.ImageBeforeText;
-            accentToolTip.SetToolTip(AccentColorBtn, "Accent colour for the CV PDF: headers, links and skill tags");
+            formToolTip.SetToolTip(AccentColorBtn, "Accent colour for the CV PDF: headers, links and skill tags");
             AccentColorBtn.UseVisualStyleBackColor = false;
             AccentColorBtn.Click += AccentColorBtn_Click;
             //
@@ -509,7 +539,7 @@ namespace NewAI_CV_builder
             //
             upworkLayout.ColumnCount = 1;
             upworkLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            upworkLayout.Controls.Add(UpworkLabl, 0, 0);
+            upworkLayout.Controls.Add(proposalInputHeader, 0, 0);
             upworkLayout.Controls.Add(UptextInput, 0, 1);
             upworkLayout.Controls.Add(upworkOptionsLayout, 0, 2);
             upworkLayout.Controls.Add(lblUpOutput, 0, 3);
@@ -527,6 +557,18 @@ namespace NewAI_CV_builder
             upworkLayout.Size = new Size(656, 679);
             upworkLayout.TabIndex = 0;
             //
+            // proposalInputHeader
+            //
+            proposalInputHeader.AutoSize = true;
+            proposalInputHeader.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            proposalInputHeader.Controls.Add(UpworkLabl);
+            proposalInputHeader.Controls.Add(ClearProposalBtn);
+            proposalInputHeader.Dock = DockStyle.Fill;
+            proposalInputHeader.Margin = new Padding(0);
+            proposalInputHeader.Name = "proposalInputHeader";
+            proposalInputHeader.TabIndex = 0;
+            proposalInputHeader.WrapContents = false;
+            //
             // UpworkLabl
             //
             UpworkLabl.Anchor = AnchorStyles.Left;
@@ -537,6 +579,18 @@ namespace NewAI_CV_builder
             UpworkLabl.Size = new Size(210, 15);
             UpworkLabl.TabIndex = 0;
             UpworkLabl.Text = "Step 1 — Paste the job post";
+            //
+            // ClearProposalBtn
+            //
+            ClearProposalBtn.AccessibleName = "Clear proposal and cover letter fields";
+            ClearProposalBtn.AutoSize = true;
+            ClearProposalBtn.Name = "ClearProposalBtn";
+            ClearProposalBtn.Size = new Size(75, 25);
+            ClearProposalBtn.TabIndex = 1;
+            ClearProposalBtn.Text = "Clear";
+            ClearProposalBtn.UseVisualStyleBackColor = true;
+            formToolTip.SetToolTip(ClearProposalBtn, "Clear the job post and the generated proposal or cover letter.");
+            ClearProposalBtn.Click += ClearProposalBtn_Click;
             //
             // UptextInput
             //
@@ -752,6 +806,8 @@ namespace NewAI_CV_builder
             resumeGroup.ResumeLayout(false);
             resumeLayout.ResumeLayout(false);
             resumeLayout.PerformLayout();
+            resumeInputHeader.ResumeLayout(false);
+            resumeInputHeader.PerformLayout();
             sourcePanel.ResumeLayout(false);
             sourcePanel.PerformLayout();
             actionsFlow.ResumeLayout(false);
@@ -759,6 +815,8 @@ namespace NewAI_CV_builder
             upworkGroup.ResumeLayout(false);
             upworkLayout.ResumeLayout(false);
             upworkLayout.PerformLayout();
+            proposalInputHeader.ResumeLayout(false);
+            proposalInputHeader.PerformLayout();
             upworkOptionsLayout.ResumeLayout(false);
             jobTitlePanel.ResumeLayout(false);
             jobTitlePanel.PerformLayout();
@@ -783,7 +841,9 @@ namespace NewAI_CV_builder
         private SplitContainer splitContainer1;
         private GroupBox resumeGroup;
         private TableLayoutPanel resumeLayout;
+        private FlowLayoutPanel resumeInputHeader;
         private Label ResumeLabl;
+        private Button ClearResumeBtn;
         private TextBox TextInput;
         private Panel sourcePanel;
         private Label label1;
@@ -798,14 +858,16 @@ namespace NewAI_CV_builder
         private ToolStripMenuItem chooseAccentColorItem;
         private ToolStripMenuItem resetAccentColorItem;
         private ColorDialog accentColorDialog;
-        private ToolTip accentToolTip;
+        private ToolTip formToolTip;
         private Label lblAiOutput;
         private Label lblJsonCv;
         private TextBox TextOutput;
         private TextBox JsonCV;
         private GroupBox upworkGroup;
         private TableLayoutPanel upworkLayout;
+        private FlowLayoutPanel proposalInputHeader;
         private Label UpworkLabl;
+        private Button ClearProposalBtn;
         private TextBox UptextInput;
         private TableLayoutPanel upworkOptionsLayout;
         private Panel jobTitlePanel;
