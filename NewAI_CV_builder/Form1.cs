@@ -75,14 +75,17 @@ namespace NewAI_CV_builder
             if (IsAiError(TextOutput.Text))
             {
                 JsonCV.Text = string.Empty;
-                return;
+            }
+            else
+            {
+                _isUpdating = true;
+                JsonCV.Text = MarkdownText.StripCodeFence(TextOutput.Text);
+                _isUpdating = false;
+
+                Generate_Rsme.PerformClick();
             }
 
-            _isUpdating = true;
-            JsonCV.Text = MarkdownText.StripCodeFence(TextOutput.Text);
-            _isUpdating = false;
-
-            Generate_Rsme.PerformClick();
+            UpdateClearButtons();
         }
 
         public static async Task<string> CallOpenAiAsync(string prompt, string apiKey, CancellationToken cancellationToken = default)
@@ -308,6 +311,7 @@ namespace NewAI_CV_builder
             AccentColorBtn.Visible = false;
             StopResumeBtn.Visible = true;
             StopResumeBtn.Enabled = true;
+            UpdateClearButtons();
         }
 
         /// <summary>
@@ -324,11 +328,24 @@ namespace NewAI_CV_builder
             AccentColorBtn.Visible = true;
             SendBtn.Enabled = true;
             Generate_Rsme.Enabled = true;
+            UpdateClearButtons();
+        }
+
+        private void ClearResumeBtn_Click(object? sender, EventArgs e)
+        {
+            if ((TextOutput.TextLength > 0 || JsonCV.TextLength > 0) &&
+                MessageBox.Show(this, "Clear the job description and resume output?", "Clear Resume Fields",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            TextInput.Clear();
+            DiscardResumeOutput();
+            SetIdle("Resume fields cleared.");
+            TextInput.Select();
         }
 
         /// <summary>
-        /// Clears the half-finished tailoring output and cancels the debounce tick that the
-        /// clearing itself queued, so a stop never rolls on into PDF generation.
+        /// Clears the tailoring output and cancels the debounce tick queued by the text change.
         /// </summary>
         private void DiscardResumeOutput()
         {
@@ -871,6 +888,7 @@ namespace NewAI_CV_builder
             CoverLetterBtn.Enabled = false;
             StopProposalBtn.Visible = true;
             StopProposalBtn.Enabled = true;
+            UpdateClearButtons();
         }
 
         private void EndProposalWork()
@@ -882,6 +900,29 @@ namespace NewAI_CV_builder
             StopProposalBtn.Visible = false;
             Upwk_btn.Enabled = true;
             CoverLetterBtn.Enabled = true;
+            UpdateClearButtons();
+        }
+
+        private void ClearProposalBtn_Click(object? sender, EventArgs e)
+        {
+            if (UptextOutput.TextLength > 0 &&
+                MessageBox.Show(this, "Clear the job post and generated text?", "Clear Proposal and Cover Letter Fields",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            UptextInput.Clear();
+            UptextOutput.Clear();
+            SetIdle("Proposal and cover letter fields cleared.");
+            UptextInput.Select();
+        }
+
+        private void UpdateClearButtons()
+        {
+            // Tailoring queues PDF generation through the debounce timer.
+            var canClear = _resumeCancellationTokenSource is null &&
+                _proposalCancellationTokenSource is null && !_debounceTimer.Enabled;
+            ClearResumeBtn.Enabled = canClear;
+            ClearProposalBtn.Enabled = canClear;
         }
 
         private void textBox1_DoubleClick(object sender, EventArgs e)
