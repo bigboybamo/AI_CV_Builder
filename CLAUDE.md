@@ -22,6 +22,7 @@ NewAI_CV_builder/                   # Repo root
   NewAI_CV_builder/                 # WinForms project
     Services/
       ResumakePlaywrightFlow.cs     # Playwright automation for resumake.io PDF generation
+      JsbBridgeServer.cs            # Local HTTP endpoint (127.0.0.1) that receives jobs from JobSearchBuilder
     Utilities/
       AtsResumePromptBuilder.cs     # Builds AI prompts for resume optimisation + Upwork proposals
       CheckBoxRuleCatalog.cs        # Static list of optional proposal rules (checkbox-driven)
@@ -63,6 +64,8 @@ All utility classes are `static`. There are no interfaces, no DI container, and 
 1. **Resume optimisation:** User pastes a job description + selects/provides a JSON resume → prompt built by `AtsResumePromptBuilder.Build` → sent to OpenAI (`gpt-5.4-mini-2026-03-17`) or Claude (`claude-sonnet-5-5`) → result displayed, auto-stripped of markdown fences → `ResumakePlaywrightFlow.GeneratePdfFromJsonAsync` generates a PDF via resumake.io
 
 2. **Upwork proposal generation:** User pastes a job description + selects a job title + optional checkbox rules → prompt built by `AtsResumePromptBuilder.BuildUpwork` → sent to OpenAI or Claude → output auto-copied to clipboard
+
+3. **Jobs from JobSearchBuilder:** `JsbBridgeServer` receives a job on `127.0.0.1` (contract in `docs/jsb-bridge-contract.md`). A job from JobSearchBuilder is **always for CV PDF generation** — it only fills the resume job description box (`TextInput`) and never touches the Upwork proposal or cover letter side. Its CV is saved to `RESUME_DOWNLOAD_PATH\<job folder>\RESUME_FILE_NAME` (folder from `JobFolderName.Create(title, company)`), and the reply returns that path as `cvPath`
 
 ### AI model selection
 The user selects either OpenAI or Claude via mutually exclusive checkboxes. API keys are read from environment variables at form construction time.
@@ -157,6 +160,9 @@ Secrets are loaded from a `.env` file in `NewAI_CV_builder/` at startup via `Dot
 | `HELP_ME_RAD_BRIDGE_DESC` | Short description of the Help Me Rad Bridge project (AI Developer proposal highlight) |
 | `JOB_SEARCH_BUILDER_PIC` | Google Drive link to a picture of the Job Search Builder application (AI Developer proposal highlight) |
 | `JOB_SEARCH_BUILDER_DESC` | Short description of the Job Search Builder project (AI Developer proposal highlight) |
+| `JSB_BRIDGE_ENABLED` | Optional. `true` starts the local JobSearchBuilder bridge on startup (off by default) — see `docs/jsb-bridge-contract.md` |
+| `JSB_BRIDGE_PORT` | Optional bridge port on `127.0.0.1` (defaults to `5187`) |
+| `JSB_BRIDGE_TOKEN` | Shared secret (16+ characters) JobSearchBuilder must send as `Authorization: Bearer <token>`; required when the bridge is enabled |
 
 ---
 

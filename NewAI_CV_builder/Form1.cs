@@ -38,6 +38,11 @@ namespace NewAI_CV_builder
         private string? _lastCoverLetterHiringManagerName;
         private string? _lastCoverLetterPositionTitle;
         private string? _lastCoverLetterJobDescription;
+        private JsbBridgeServer? _jsbBridgeServer;
+
+        // Set while the resume box holds a job from JobSearchBuilder, so its CV is saved in a
+        // per-job subfolder of RESUME_DOWNLOAD_PATH. Cleared when the resume box is emptied.
+        private string? _jsbJobFolderName;
 
         public Form1()
         {
@@ -52,6 +57,7 @@ namespace NewAI_CV_builder
             Jobs_List.SelectedIndex = 0;
             _debounceTimer.Interval = 300; // ms
             _debounceTimer.Tick += DebounceTimer_Tick;
+            TextInput.TextChanged += TextInput_TextChanged;
 
             UpdateAccentChip();
         }
@@ -478,9 +484,7 @@ namespace NewAI_CV_builder
             if (!EnsureSettings("RESUME_DOWNLOAD_PATH", "RESUME_FILE_NAME"))
                 return;
 
-            var downloadsFolder = Path.Combine(
-                RequiredSettings.Get("RESUME_DOWNLOAD_PATH"),
-                RequiredSettings.Get("RESUME_FILE_NAME"));
+            var downloadsFolder = ResolveResumeOutputPath();
 
             _resumeCancellationTokenSource?.Dispose();
             _resumeCancellationTokenSource = new CancellationTokenSource();
@@ -924,6 +928,167 @@ namespace NewAI_CV_builder
             ClearResumeBtn.Enabled = canClear;
             ClearProposalBtn.Enabled = canClear;
         }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            StartJsbBridge();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            _jsbBridgeServer?.Dispose();
+            _jsbBridgeServer = null;
+            base.OnFormClosed(e);
+        }
+
+        /// <summary>
+        /// Starts the local JobSearchBuilder bridge when JSB_BRIDGE_ENABLED is set. Started from
+        /// OnLoad so the window handle exists before any request can be marshalled to it.
+        /// </summary>
+        private void StartJsbBridge()
+        {
+            var result = JsbBridgeSettings.Load(Environment.GetEnvironmentVariable);
+
+            if (result.Problem is not null)
+            {
+                Log.Warning("JobSearchBuilder bridge not started. Problem={Problem}", result.Problem);
+                SetIdle("JobSearchBuilder link is off: " + result.Problem, isError: true);
+                return;
+            }
+
+            if (result.Settings is null)
+                return;
+
+            var server = new JsbBridgeServer(result.Settings, HandleIncomingJobAsync);
+            try
+            {
+                server.Start();
+                _jsbBridgeServer = server;
+                SetIdle($"Listening for jobs from JobSearchBuilder on port {result.Settings.Port}.");
+            }
+            catch (System.Net.HttpListenerException ex)
+            {
+                server.Dispose();
+                Log.Error(ex, "JobSearchBuilder bridge could not start. Port={Port}", result.Settings.Port);
+                SetIdle($"JobSearchBuilder link could not use port {result.Settings.Port}. " +
+                    $"Is it already in use? Change {JsbBridgeSettings.PortSetting} in .env.", isError: true);
+            }
+        }
+
+        /// <summary>
+        /// Called by the bridge on a thread-pool thread. Moves to the UI thread and reports what
+        /// the form did with the job.
+        /// </summary>
+        private Task<JsbJobResult> HandleIncomingJobAsync(JsbJobRequest job)
+        {
+            var completion = new TaskCompletionSource<JsbJobResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    try
+                    {
+                        completion.SetResult(ApplyIncomingJob(job));
+                    }
+                    catch (Exception ex)
+                    {
+                        completion.SetException(ex);
+                    }
+                });
+            }
+            catch (InvalidOperationException)
+            {
+                // The form is closing and its handle is gone.
+                completion.SetResult(new JsbJobResult(JsbJobOutcome.Busy));
+            }
+
+            return completion.Task;
+        }
+
+        /// <summary>
+        /// Puts an incoming job into the resume (CV PDF) job description box. A job from
+        /// JobSearchBuilder is ALWAYS for CV PDF generation: the proposal and cover letter boxes
+        /// and the cover letter details are never touched. Never replaces text the user typed
+        /// without asking, and never interrupts a resume run or a queued PDF.
+        /// </summary>
+        private JsbJobResult ApplyIncomingJob(JsbJobRequest job)
+        {
+            // CanFocus is false while any modal dialog (including a message box) is open, which
+            // also covers a second job arriving while the replace prompt below is showing.
+            // A proposal in flight doesn't block: it never reads or writes the resume box.
+            var isBusy = _resumeCancellationTokenSource is not null ||
+                _debounceTimer.Enabled ||
+                !CanFocus;
+            if (isBusy)
+                return new JsbJobResult(JsbJobOutcome.Busy);
+
+            if (WindowState == FormWindowState.Minimized)
+                WindowState = FormWindowState.Normal;
+            Activate();
+
+            var jobLabel = DescribeIncomingJob(job);
+            if (!string.IsNullOrWhiteSpace(TextInput.Text))
+            {
+                var answer = MessageBox.Show(this,
+                    $"JobSearchBuilder sent {jobLabel}.\n\n" +
+                    "Replace the resume job description with it? The tailored CV output is kept.",
+                    "Job from JobSearchBuilder",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2);
+
+                if (answer != DialogResult.Yes)
+                    return new JsbJobResult(JsbJobOutcome.Declined);
+            }
+
+            TextInput.Text = job.ToJobDescriptionText();
+            TextInput.Select();
+
+            // Set after the text so TextInput_TextChanged can't clear it, whatever the new text is.
+            _jsbJobFolderName = JobFolderName.Create(job.Title, job.Company) ??
+                $"job-{DateTime.Now:yyyyMMdd-HHmmss}";
+
+            var hasDownloadSettings = RequiredSettings.FindMissing("RESUME_DOWNLOAD_PATH", "RESUME_FILE_NAME").Count == 0;
+            var cvPath = hasDownloadSettings ? ResolveResumeOutputPath() : null;
+
+            SetIdle(job.JobDescription is null
+                ? $"Received {jobLabel} from JobSearchBuilder without a description. Paste the job description to continue."
+                : $"Received {jobLabel} from JobSearchBuilder. Click Tailor with AI; the CV goes in the \"{_jsbJobFolderName}\" folder.");
+
+            return new JsbJobResult(JsbJobOutcome.Applied, cvPath);
+        }
+
+        /// <summary>
+        /// Where the resume PDF is written: RESUME_DOWNLOAD_PATH\RESUME_FILE_NAME, or
+        /// RESUME_DOWNLOAD_PATH\&lt;job folder&gt;\RESUME_FILE_NAME while the resume box holds a job
+        /// from JobSearchBuilder. Callers check both settings exist first.
+        /// </summary>
+        private string ResolveResumeOutputPath()
+        {
+            var baseFolder = RequiredSettings.Get("RESUME_DOWNLOAD_PATH");
+            var fileName = RequiredSettings.Get("RESUME_FILE_NAME");
+
+            return _jsbJobFolderName is null
+                ? Path.Combine(baseFolder, fileName)
+                : Path.Combine(baseFolder, _jsbJobFolderName, fileName);
+        }
+
+        private void TextInput_TextChanged(object? sender, EventArgs e)
+        {
+            // An emptied resume box (Clear button or deleting the text) ends the JobSearchBuilder job.
+            if (TextInput.TextLength == 0)
+                _jsbJobFolderName = null;
+        }
+
+        private static string DescribeIncomingJob(JsbJobRequest job) => (job.Title, job.Company) switch
+        {
+            ({ } title, { } company) => $"\"{title}\" at {company}",
+            ({ } title, null) => $"\"{title}\"",
+            (null, { } company) => $"a job at {company}",
+            _ => "a job"
+        };
 
         private void textBox1_DoubleClick(object sender, EventArgs e)
         {
